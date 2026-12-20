@@ -1,0 +1,45 @@
+name: Render Video Lirik
+
+on:
+  workflow_dispatch:
+    inputs:
+      song_title:
+        description: "Judul lagu"
+        default: "Negoro Angin"
+      lyric_text:
+        description: "Teks lirik"
+        default: "Wis bedo semenjak jarak teko"
+  repository_dispatch:
+    types: [render-lirik]
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode repo
+        uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg & Playwright Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          pip install playwright
+          playwright install chromium
+          playwright install-deps chromium
+
+      - name: Jalankan Render Video
+        env:
+          SONG_TITLE: ${{ github.event.inputs.song_title || github.event.client_payload.song_title || 'Lagu Test' }}
+          LYRIC_TEXT: ${{ github.event.inputs.lyric_text || github.event.client_payload.lyric_text || 'Halo dari Bot Lirik!' }}
+        run: python render.py
+
+      - name: Simpan hasil.mp4 agar bisa diunduh
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-lirik
+          path: hasil.mp4

@@ -2,25 +2,6 @@ name: Render Video Lirik
 
 on:
   workflow_dispatch:
-    inputs:
-      song_title:
-        description: "Judul lagu"
-        default: "Negoro Angin"
-      artist:
-        description: "Nama artis"
-        default: "Denny Caknan"
-      lyrics:
-        description: "8 baris lirik dipisah tanda |"
-        default: "Angin wengi teko nggowo cerito|Rasane wis ra mungkin bali|Wis bedo semenjak jarak teko|Aku kudu kuat njogo ati|Mung iso ndungo soko kene|Mugo kowe sehat lan bahagia|Senajan adoh ning kono|Roso iki tetep ora ilang"
-      fps:
-        description: "FPS (30 cepat / 60 halus)"
-        default: "30"
-      duration:
-        description: "Durasi detik (otomatis jika ada audio)"
-        default: "32"
-      audio_url:
-        description: "Opsional: link langsung file audio"
-        default: ""
   repository_dispatch:
     types: [render-lirik]
 
@@ -28,45 +9,36 @@ jobs:
   render:
     runs-on: ubuntu-latest
     steps:
-      - name: Ambil kode repo
-        uses: actions/checkout@v4
-
-      - name: Install Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Install FFmpeg & Playwright Chromium
+      - name: Install FFmpeg & Playwright
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           pip install playwright
           playwright install chromium
           playwright install-deps chromium
-
       - name: Jalankan Render 8 Scene
         env:
-          SONG_TITLE: ${{ github.event.inputs.song_title || github.event.client_payload.song_title || 'Negoro Angin' }}
-          ARTIST: ${{ github.event.inputs.artist || github.event.client_payload.artist || 'Denny Caknan' }}
-          LYRICS: ${{ github.event.inputs.lyrics || github.event.client_payload.lyrics || 'Lirik belum diisi' }}
-          FPS: ${{ github.event.inputs.fps || github.event.client_payload.fps || '30' }}
-          DURATION: ${{ github.event.inputs.duration || github.event.client_payload.duration || '32' }}
-          AUDIO_URL: ${{ github.event.inputs.audio_url || github.event.client_payload.audio_url || '' }}
+          SONG_TITLE: ${{ github.event.client_payload.song_title || 'Negoro Angin' }}
+          ARTIST: ${{ github.event.client_payload.artist || 'Denny Caknan' }}
+          LYRICS: ${{ github.event.client_payload.lyrics || 'Angin wengi teko|Rasane wis ra mungkin' }}
+          FPS: ${{ github.event.client_payload.fps || '30' }}
+          DURATION: ${{ github.event.client_payload.duration || '32' }}
+          AUDIO_URL: ${{ github.event.client_payload.audio_url || '' }}
         run: python render.py
-
-      - name: Simpan hasil.mp4
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: video-lirik
           path: hasil.mp4
-
-      - name: Kirim hasil.mp4 ke Bot WhatsApp
+      - name: Kirim ke Bot WA
         if: ${{ github.event.client_payload.callback_url != '' }}
         env:
           CALLBACK_URL: ${{ github.event.client_payload.callback_url }}
           CHAT_ID: ${{ github.event.client_payload.chat_id }}
           SECRET: ${{ github.event.client_payload.secret }}
         run: |
-          curl -fS -X POST "${CALLBACK_URL}/render-done?chatId=${CHAT_ID}&secret=${SECRET}" \
-            -H "Content-Type: video/mp4" \
-            --data-binary @hasil.mp4
+          curl -fS -X POST "${CALLBACK_URL}/render-done?chatId=${CHAT_ID}&secret=${SECRET}&type=video" \
+            -H "Content-Type: video/mp4" --data-binary @hasil.mp4

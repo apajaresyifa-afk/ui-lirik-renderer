@@ -1,0 +1,36 @@
+name: Enhance Video & Foto HD
+
+on:
+  repository_dispatch:
+    types: [enhance-video]
+
+jobs:
+  enhance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Proses Upscale & Color Grading
+        env:
+          VIDEO_URL: ${{ github.event.client_payload.video_url }}
+          MEDIA_TYPE: ${{ github.event.client_payload.media_type || 'video' }}
+          PRESET: ${{ github.event.client_payload.preset || 'cinematic' }}
+        run: python enhance.py
+      - name: Kirim ke Bot WA
+        if: ${{ github.event.client_payload.callback_url != '' }}
+        env:
+          CALLBACK_URL: ${{ github.event.client_payload.callback_url }}
+          CHAT_ID: ${{ github.event.client_payload.chat_id }}
+          SECRET: ${{ github.event.client_payload.secret }}
+          MEDIA_TYPE: ${{ github.event.client_payload.media_type || 'video' }}
+        run: |
+          if [ "$MEDIA_TYPE" = "image" ]; then
+            curl -fS -X POST "${CALLBACK_URL}/render-done?chatId=${CHAT_ID}&secret=${SECRET}&type=image" \
+              -H "Content-Type: image/jpeg" --data-binary @hasil_foto.jpg
+          else
+            curl -fS -X POST "${CALLBACK_URL}/render-done?chatId=${CHAT_ID}&secret=${SECRET}&type=video" \
+              -H "Content-Type: video/mp4" --data-binary @hasil_hd.mp4
+          fi

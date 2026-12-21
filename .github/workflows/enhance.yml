@@ -1,4 +1,4 @@
-name: Enhance Video & Foto HD
+name: Enhance Video & Foto
 
 on:
   repository_dispatch:
@@ -7,30 +7,47 @@ on:
 jobs:
   enhance:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Install FFmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-      - name: Proses Upscale & Color Grading
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Download media
         env:
-          VIDEO_URL: ${{ github.event.client_payload.video_url }}
-          MEDIA_TYPE: ${{ github.event.client_payload.media_type || 'video' }}
-          PRESET: ${{ github.event.client_payload.preset || 'cinematic' }}
-        run: python enhance.py
-      - name: Kirim ke Bot WA
-        if: ${{ github.event.client_payload.callback_url != '' }}
-        env:
-          CALLBACK_URL: ${{ github.event.client_payload.callback_url }}
-          CHAT_ID: ${{ github.event.client_payload.chat_id }}
-          SECRET: ${{ github.event.client_payload.secret }}
-          MEDIA_TYPE: ${{ github.event.client_payload.media_type || 'video' }}
+          MEDIA_URL: ${{ github.event.client_payload.media_url }}
+          MEDIA_TYPE: ${{ github.event.client_payload.media_type }}
         run: |
           if [ "$MEDIA_TYPE" = "image" ]; then
-            curl -fS -X POST "${CALLBACK_URL}/render-done?chatId=${CHAT_ID}&secret=${SECRET}&type=image" \
-              -H "Content-Type: image/jpeg" --data-binary @hasil_foto.jpg
+            curl -fSL "$MEDIA_URL" -o input.jpg
           else
-            curl -fS -X POST "${CALLBACK_URL}/render-done?chatId=${CHAT_ID}&secret=${SECRET}&type=video" \
-              -H "Content-Type: video/mp4" --data-binary @hasil_hd.mp4
+            curl -fSL "$MEDIA_URL" -o input.mp4
+          fi
+
+      - name: Run Enhance
+        env:
+          MEDIA_TYPE: ${{ github.event.client_payload.media_type }}
+          PRESET: ${{ github.event.client_payload.preset }}
+        run: |
+          if [ "$MEDIA_TYPE" = "image" ]; then
+            python3 enhance.py image input.jpg output.jpg "$PRESET"
+          else
+            python3 enhance.py video input.mp4 output.mp4 "$PRESET"
+          fi
+
+      - name: Send result back to WhatsApp
+        env:
+          MEDIA_TYPE: ${{ github.event.client_payload.media_type }}
+          CALLBACK_URL: ${{ github.event.client_payload.callback_url }}
+        run: |
+          if [ "$MEDIA_TYPE" = "image" ]; then
+            curl -fSL -X POST "$CALLBACK_URL" \
+              -H "Content-Type: image/jpeg" \
+              --data-binary @output.jpg
+          else
+            curl -fSL -X POST "$CALLBACK_URL" \
+              -H "Content-Type: video/mp4" \
+              --data-binary @output.mp4
           fi
